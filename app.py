@@ -1,43 +1,52 @@
 import os, glob
 import numpy as np
-import gradio as gr
+import streamlit as st
 import tensorflow as tf
 from PIL import Image
 
-MODELS = {"VGG16": ("models/vgg16.keras", 224),
-          "VGG19": ("models/vgg19.keras", 224),
-          "Simple CNN": ("models/cnn.keras", 128)}
-AVAILABLE = {k: v for k, v in MODELS.items() if os.path.exists(v[0])}
-_cache = {}
+HF_REPO = "ahmar1/malaria-vgg16"          # Hugging Face model repo that holds vgg16.keras
+MODEL_FILE = "vgg16.keras"
 
-def get_model(name):
-    if name not in _cache:
-        _cache[name] = tf.keras.models.load_model(AVAILABLE[name][0])
-    return _cache[name]
+st.set_page_config(page_title="Malaria Cell Detector", page_icon="🔬")
 
-def predict(img, choice):
-    if img is None:
-        return {"Parasitized": 0.0, "Uninfected": 0.0}
-    size = AVAILABLE[choice][1]
-    x = np.asarray(img.convert("RGB").resize((size, size)), dtype=np.float32)[None]
-    p = float(get_model(choice).predict(x, verbose=0)[0, 0])
-    return {"Parasitized": p, "Uninfected": 1.0 - p}
+@st.cache_resource(show_spinner="Loading the model (the first start takes a minute)...")
+def load_model():
+    path = os.path.join("models", MODEL_FILE)
+    if not os.path.exists(path):
+        from huggingface_hub import hf_hub_download
+        path = hf_hub_download(repo_id=HF_REPO, filename=MODEL_FILE)
+    return tf.keras.models.load_model(path, compile=False)
 
-names = list(AVAILABLE)
-examples = [[p, names[0]] for p in sorted(glob.glob("examples/*"))]
+model = load_model()
 
-demo = gr.Interface(
-    fn=predict,
-    inputs=[gr.Image(type="pil", label="Blood cell image"),
-            gr.Dropdown(names, value=names[0], label="Model")],
-    outputs=gr.Label(num_top_classes=2, label="Prediction"),
-    examples=examples,
-    title="Malaria Cell Detector",
-    description=("Upload a picture of a single blood cell. The model estimates whether it is "
-                 "parasitized (infected) or uninfected. For learning only: this is NOT a medical "
-                 "tool and must not be used for diagnosis. It only works on single-cell images "
-                 "like the Kaggle/NIH malaria dataset."),
-)
+def predict(img):
+    x = np.asarray(img.convert("RGB").resize((224, 224)), dtype=np.float32)[None]
+    return float(model.predict(x, verbose=0)[0, 0])
 
-if __name__ == "__main__":
-    demo.launch()
+st.title("🔬 Malaria Cell Detector")
+st.write("Upload a picture of a single blood cell. A VGG16 deep learning model estimates whether the cell "
+         "is **parasitized** (infected) or **uninfected**.")
+st.caption("For learning only. This is NOT a medical tool and must not be used for diagnosis. "
+           "It only works on single-cell images like the Kaggle/NIH malaria dataset.")
+
+img = None
+tab_up, tab_ex = st.tabs(["Upload an image", "Try an example"])
+with tab_up:
+    up = st.file_uploader("Blood cell image", type=["png", "jpg", "jpeg"])
+    if up is not None:
+        img = Image.open(up)
+with tab_ex:
+    names = [os.path.basename(f) for f in sorted(glob.glob("examples/*"))]
+    choice = st.selectbox("Example image (the file name shows the true label)", ["(none)"] + names)
+    if choice != "(none)" and img is None:
+        img = Image.open(os.path.join("examples", choice))
+
+if img is not None:
+    st.image(img, width=224, caption="Input image")
+    p = predict(img)
+    if p >= 0.5:
+        st.error(f"Looks PARASITIZED (probability {p:.1%})")
+    else:
+        st.success(f"Looks UNINFECTED (probability {1 - p:.1%})")
+    st.progress(p)
+    st.caption(f"P(Parasitized) = {p:.3f}   |   P(Uninfected) = {1 - p:.3f}")
