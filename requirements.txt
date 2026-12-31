@@ -1,2 +1,6 @@
 streamlit
+gradio
+numpy
+tensorflow
+pillow
 
