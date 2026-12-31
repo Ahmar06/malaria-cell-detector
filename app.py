@@ -2,9 +2,22 @@ import numpy as np
 import gradio as gr
 import tensorflow as tf
 from PIL import Image
+import os
 
 CLASS_NAMES = ["Parasitized", "Uninfected"]   # training ke label order ke mutabiq
-model = tf.keras.models.load_model("vgg16.keras", compile=False)
+
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MODEL_PATH = os.path.join(BASE_DIR, "vgg16.keras")
+
+print("Model exists:", os.path.exists(MODEL_PATH))
+print("Model path:", MODEL_PATH)
+
+model = tf.keras.models.load_model(
+    MODEL_PATH,
+    compile=False
+)
 h, w = model.input_shape[1:3]
 
 def predict(img):
