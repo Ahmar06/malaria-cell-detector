@@ -31,7 +31,16 @@ def predict(img):
 gr.Interface(
     fn=predict,
     inputs=gr.Image(type="pil", label="Blood cell image"),
+
     outputs=gr.Label(num_top_classes=2),
     title="Malaria Cell Detector",
     description="Research/educational use only, not a diagnostic tool.",
 ).launch()
+
+
+print("Model exists:", os.path.exists(MODEL_PATH))
+
+if os.path.exists(MODEL_PATH):
+    print("File size:", os.path.getsize(MODEL_PATH))
+    with open(MODEL_PATH, "rb") as f:
+        print("File header:", f.read(100))
